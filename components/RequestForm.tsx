@@ -7,11 +7,13 @@ import { Search, Plus, Trash2, Send, ChevronRight, PackageOpen, Loader2, Minus }
 interface RequestFormProps {
   materials: (Material & { availableStock: number })[];
   onSubmit: (vtr: string, items: RequestedItem[]) => Promise<void> | void;
+  mode?: 'vtr' | 'others';
 }
 
-const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit }) => {
-  const [step, setStep] = useState(1);
+const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit, mode = 'vtr' }) => {
+  const [step, setStep] = useState(mode === 'others' ? 1 : 1);
   const [selectedVtr, setSelectedVtr] = useState('');
+  const [customDestination, setCustomDestination] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [cart, setCart] = useState<RequestedItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -22,6 +24,8 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit }) => {
       m.code.includes(searchTerm)
     )
   );
+
+  const displayRequester = mode === 'others' ? customDestination : selectedVtr;
 
   const addToCart = (materialId: string) => {
     const material = materials.find(m => m.id === materialId);
@@ -61,8 +65,9 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit }) => {
   };
 
   const handleFinish = async () => {
-    if (!selectedVtr) {
-      alert('Selecione uma viatura.');
+    const requester = mode === 'others' ? customDestination : selectedVtr;
+    if (!requester) {
+      alert(mode === 'others' ? 'Informe o destino (Pessoa/Depto/Empresa).' : 'Selecione uma viatura.');
       setStep(1);
       return;
     }
@@ -73,9 +78,10 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit }) => {
     
     setIsSubmitting(true);
     try {
-      await onSubmit(selectedVtr, cart);
+      await onSubmit(requester, cart);
       setCart([]);
       setSelectedVtr('');
+      setCustomDestination('');
       setStep(1);
     } catch (e) {
       alert("Falha ao enviar solicitação. Tente novamente.");
@@ -96,32 +102,62 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit }) => {
       </div>
 
       {step === 1 && (
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 text-center">
-          <h2 className="text-xl font-bold mb-6 text-gray-800">Selecione sua VTR</h2>
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-            {VTRS.map(vtr => (
-              <button
-                key={vtr}
-                onClick={() => { setSelectedVtr(vtr); setStep(2); }}
-                className={`py-3 rounded-xl border-2 font-bold transition-all ${
-                  selectedVtr === vtr 
-                  ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-inner' 
-                  : 'border-gray-100 bg-gray-50 text-gray-600 hover:border-blue-300'
-                }`}
+        mode === 'others' ? (
+          <div className="bg-white p-8 rounded-3xl shadow-xl border border-gray-100 text-center max-w-lg mx-auto">
+            <h2 className="text-2xl font-bold mb-2 text-gray-800">Identificação de Saída</h2>
+            <p className="text-gray-500 text-sm mb-8">Informe quem está retirando o material ou para qual destino se destina.</p>
+            <div className="space-y-6">
+              <div className="text-left">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block ml-1">Pessoa / Depto / Empresa</label>
+                <input 
+                  autoFocus
+                  type="text" 
+                  placeholder="Ex: João Silva, Depto Logística, Empresa X" 
+                  className="w-full px-5 py-4 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-purple-500 outline-none transition-all text-gray-800 font-bold"
+                  value={customDestination}
+                  onChange={(e) => setCustomDestination(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && customDestination.trim() && setStep(2)}
+                />
+              </div>
+              <button 
+                onClick={() => customDestination.trim() && setStep(2)}
+                disabled={!customDestination.trim()}
+                className="w-full py-4 bg-purple-600 text-white rounded-2xl font-bold shadow-lg shadow-purple-100 hover:bg-purple-700 transition-all disabled:opacity-50 disabled:shadow-none"
               >
-                {vtr}
+                Continuar
               </button>
-            ))}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 text-center">
+            <h2 className="text-xl font-bold mb-6 text-gray-800">Selecione sua VTR</h2>
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+              {VTRS.map(vtr => (
+                <button
+                  key={vtr}
+                  onClick={() => { setSelectedVtr(vtr); setStep(2); }}
+                  className={`py-3 rounded-xl border-2 font-bold transition-all ${
+                    selectedVtr === vtr 
+                    ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-inner' 
+                    : 'border-gray-100 bg-gray-50 text-gray-600 hover:border-blue-300'
+                  }`}
+                >
+                  {vtr}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
       )}
 
       {step === 2 && (
         <div className="space-y-4">
           <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-center gap-3">
-            <span className="text-sm font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-lg uppercase tracking-wider">VTR {selectedVtr}</span>
+            <span className={`text-sm font-bold ${mode === 'others' ? 'text-purple-600 bg-purple-50' : 'text-blue-600 bg-blue-50'} px-3 py-1 rounded-lg uppercase tracking-wider truncate max-w-[200px]`}>
+              {mode === 'others' ? displayRequester : `VTR ${displayRequester}`}
+            </span>
             <div className="h-4 w-px bg-gray-200"></div>
-            <button onClick={() => setStep(1)} className="text-xs text-gray-500 hover:underline">Trocar VTR</button>
+            <button onClick={() => setStep(1)} className="text-xs text-gray-500 hover:underline">Trocar</button>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
@@ -154,7 +190,7 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit }) => {
                       </div>
                       <button
                         onClick={() => addToCart(mat.id)}
-                        className="p-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 active:scale-95 transition-all shadow-md"
+                        className={`p-2 ${mode === 'others' ? 'bg-purple-600 hover:bg-purple-700' : 'bg-blue-600 hover:bg-blue-700'} text-white rounded-lg active:scale-95 transition-all shadow-md`}
                       >
                         <Plus size={20} />
                       </button>
@@ -169,7 +205,9 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit }) => {
             onClick={() => setStep(3)}
             disabled={cart.length === 0}
             className={`w-full py-4 rounded-2xl flex items-center justify-center gap-2 font-bold shadow-lg transition-all ${
-              cart.length > 0 ? 'bg-orange-500 text-white hover:bg-orange-600' : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+              cart.length > 0 
+              ? (mode === 'others' ? 'bg-purple-600 text-white hover:bg-purple-700' : 'bg-orange-500 text-white hover:bg-orange-600') 
+              : 'bg-gray-200 text-gray-400 cursor-not-allowed'
             }`}
           >
             Ver Itens Selecionados ({cart.length})
@@ -182,31 +220,36 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit }) => {
         <div className="space-y-6">
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
             <h2 className="text-xl font-bold mb-6 text-gray-800 flex items-center gap-2">
-              <ClipboardList size={24} className="text-blue-600" />
+              <ClipboardList size={24} className={mode === 'others' ? 'text-purple-600' : 'text-blue-600'} />
               Resumo da Solicitação
             </h2>
+            
+            <div className="mb-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
+               <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Destino da Saída</p>
+               <p className="text-lg font-bold text-gray-800">{mode === 'others' ? displayRequester : `VTR ${displayRequester}`}</p>
+            </div>
             
             <div className="space-y-4 mb-8">
               {cart.map(item => {
                 const material = materials.find(m => m.id === item.materialId);
                 return (
-                  <div key={item.materialId} className="flex items-center justify-between bg-gray-50 p-4 rounded-xl border border-gray-100">
-                    <div className="flex-1">
+                  <div key={item.materialId} className="flex items-center justify-between bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
+                    <div className="flex-1 mr-4">
                       <p className="text-sm font-bold text-gray-800">{material?.name}</p>
-                      <p className="text-xs text-gray-500">Saldo Livre: {material?.availableStock}</p>
+                      <p className="text-[10px] text-gray-400 font-mono">Saldo Livre: {material?.availableStock}</p>
                     </div>
                     <div className="flex items-center gap-4">
-                      <div className="flex items-center bg-white rounded-lg border border-gray-200 p-1">
+                      <div className="flex items-center bg-gray-50 rounded-lg border border-gray-100 p-1">
                         <button 
                           onClick={() => updateQuantity(item.materialId, -1)}
-                          className="p-1.5 hover:bg-gray-100 rounded text-gray-500"
+                          className="p-1.5 hover:bg-white hover:shadow-sm rounded text-gray-500 transition-all"
                         >
                           <Minus size={14} />
                         </button>
                         <span className="w-8 text-center font-bold text-sm">{item.quantity}</span>
                         <button 
                           onClick={() => updateQuantity(item.materialId, 1)}
-                          className="p-1.5 hover:bg-gray-100 rounded text-gray-500"
+                          className="p-1.5 hover:bg-white hover:shadow-sm rounded text-gray-500 transition-all"
                         >
                           <Plus size={14} />
                         </button>
@@ -227,7 +270,7 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit }) => {
               <button
                 onClick={handleFinish}
                 disabled={isSubmitting}
-                className="w-full py-4 bg-green-600 text-white rounded-2xl flex items-center justify-center gap-2 font-bold shadow-lg hover:bg-green-700 transition-all disabled:opacity-50"
+                className={`w-full py-4 ${mode === 'others' ? 'bg-purple-600 hover:bg-purple-700 shadow-purple-100' : 'bg-green-600 hover:bg-green-700 shadow-green-100'} text-white rounded-2xl flex items-center justify-center gap-2 font-bold shadow-lg transition-all disabled:opacity-50`}
               >
                 {isSubmitting ? (
                   <Loader2 size={20} className="animate-spin" />

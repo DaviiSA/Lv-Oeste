@@ -28,4 +28,4 @@ export interface StockMovement {
   reason: string;
 }
 
-export type View = 'Home' | 'Admin' | 'Request';
+export type View = 'Home' | 'Admin' | 'Request' | 'OtherRequest';

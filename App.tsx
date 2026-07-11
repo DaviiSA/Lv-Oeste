@@ -9,6 +9,8 @@ import {
   saveMaterials, 
   getRequests, 
   saveRequests, 
+  getOthers,
+  saveOthers,
   getMovements,
   saveMovements,
   syncToGoogleSheets,
@@ -21,6 +23,7 @@ const App: React.FC = () => {
   const [view, setView] = useState<View>('Home');
   const [materials, setMaterials] = useState<Material[]>(() => initializeMaterials());
   const [requests, setRequests] = useState<MaterialRequest[]>(() => getRequests());
+  const [others, setOthers] = useState<MaterialRequest[]>(() => getOthers());
   const [movements, setMovements] = useState<StockMovement[]>(() => getMovements());
   const [lastUpdate, setLastUpdate] = useState<string>(new Date().toLocaleTimeString());
   
@@ -44,6 +47,7 @@ const App: React.FC = () => {
           updated = true;
         }
         if (remote.requests) setRequests(remote.requests);
+        if (remote.others) setOthers(remote.others);
         if (remote.movements) setMovements(remote.movements);
         
         setLastUpdate(new Date().toLocaleTimeString());
@@ -66,10 +70,10 @@ const App: React.FC = () => {
     return () => clearInterval(interval);
   }, [loadGlobalData]);
 
-  const triggerSync = async (mats: Material[], reqs: MaterialRequest[], movs: StockMovement[]) => {
+  const triggerSync = async (mats: Material[], reqs: MaterialRequest[], oths: MaterialRequest[], movs: StockMovement[]) => {
     setIsSyncing(true);
     pendingSyncRef.current = true;
-    await syncToGoogleSheets({ materials: mats, requests: reqs, movements: movs });
+    await syncToGoogleSheets({ materials: mats, requests: reqs, others: oths, movements: movs });
     setTimeout(() => {
       pendingSyncRef.current = false;
       loadGlobalData(false);
@@ -100,10 +104,10 @@ const App: React.FC = () => {
     setMovements(updatedMovs);
     saveMaterials(updatedMats);
     saveMovements(updatedMovs);
-    triggerSync(updatedMats, requests, updatedMovs);
+    triggerSync(updatedMats, requests, others, updatedMovs);
   };
 
-  const handleAddRequest = async (vtr: string, items: RequestedItem[]) => {
+  const handleAddRequest = async (vtr: string, items: RequestedItem[], isOther: boolean = false) => {
     // 1. Gerar movimentações de saída (Reserva imediata de estoque)
     const newMovements: StockMovement[] = items.map(item => ({
       id: `MOV-${Date.now()}-${item.materialId}`,
@@ -111,7 +115,7 @@ const App: React.FC = () => {
       type: 'Saída',
       quantity: item.quantity,
       timestamp: new Date().toISOString(),
-      reason: `Reserva VTR ${vtr} (Pendente)`
+      reason: `Reserva ${isOther ? 'OUTROS (' + vtr + ')' : 'VTR ' + vtr} (Pendente)`
     }));
 
     // 2. Abatimento local do estoque (Reserva)
@@ -122,32 +126,42 @@ const App: React.FC = () => {
 
     // 3. Novo pedido inicia como PENDENTE
     const newRequest: MaterialRequest = {
-      id: `PED-${Date.now().toString(36).toUpperCase()}`,
+      id: `${isOther ? 'OUT' : 'PED'}-${Date.now().toString(36).toUpperCase()}`,
       vtr,
       timestamp: new Date().toISOString(),
       items,
       status: 'Pendente'
     };
     
-    const updatedRequests = [...requests, newRequest];
+    let updatedRequests = [...requests];
+    let updatedOthers = [...others];
+    
+    if (isOther) {
+      updatedOthers = [...others, newRequest];
+    } else {
+      updatedRequests = [...requests, newRequest];
+    }
+    
     const updatedMovs = [...movements, ...newMovements];
     
     setMaterials(updatedMaterials);
     setRequests(updatedRequests);
+    setOthers(updatedOthers);
     setMovements(updatedMovs);
     saveMaterials(updatedMaterials);
     saveRequests(updatedRequests);
+    saveOthers(updatedOthers);
     saveMovements(updatedMovs);
     
-    await triggerSync(updatedMaterials, updatedRequests, updatedMovs);
-    alert(`Solicitação da VTR ${vtr} enviada com sucesso! Aguarde a confirmação do administrativo.`);
+    await triggerSync(updatedMaterials, updatedRequests, updatedOthers, updatedMovs);
+    alert(`Solicitação ${isOther ? '(' + vtr + ')' : 'da VTR ' + vtr} enviada com sucesso! Aguarde a confirmação do administrativo.`);
   };
 
-  const handleUpdateRequestStatus = (requestId: string, status: 'Atendido' | 'Cancelado') => {
+  const handleUpdateRequestStatus = (requestId: string, status: 'Atendido' | 'Cancelado', isOther: boolean = false) => {
     let currentMaterials = [...materials];
     let currentMovements = [...movements];
 
-    const updatedRequests = requests.map(req => {
+    const updateRequestList = (list: MaterialRequest[]) => list.map(req => {
       if (req.id === requestId) {
         if (status === 'Atendido' && req.status === 'Pendente') {
           // Apenas atualiza o motivo do log para confirmar o atendimento
@@ -157,7 +171,7 @@ const App: React.FC = () => {
             type: 'Saída',
             quantity: 0,
             timestamp: new Date().toISOString(),
-            reason: `Atendimento Confirmado VTR ${req.vtr}`
+            reason: `Atendimento Confirmado ${isOther ? 'OUTROS (' + req.vtr + ')' : 'VTR ' + req.vtr}`
           });
         }
         
@@ -173,7 +187,7 @@ const App: React.FC = () => {
                 type: 'Entrada',
                 quantity: item.quantity,
                 timestamp: new Date().toISOString(),
-                reason: `Cancelamento/Estorno Pedido VTR ${req.vtr}`
+                reason: `Cancelamento/Estorno Pedido ${isOther ? 'OUTROS (' + req.vtr + ')' : 'VTR ' + req.vtr}`
               });
             }
           });
@@ -182,14 +196,25 @@ const App: React.FC = () => {
       }
       return req;
     });
+
+    let updatedRequests = [...requests];
+    let updatedOthers = [...others];
+
+    if (isOther) {
+      updatedOthers = updateRequestList(others);
+    } else {
+      updatedRequests = updateRequestList(requests);
+    }
     
     setMaterials(currentMaterials);
     setRequests(updatedRequests);
+    setOthers(updatedOthers);
     setMovements(currentMovements);
     saveMaterials(currentMaterials);
     saveRequests(updatedRequests);
+    saveOthers(updatedOthers);
     saveMovements(currentMovements);
-    triggerSync(currentMaterials, updatedRequests, currentMovements);
+    triggerSync(currentMaterials, updatedRequests, updatedOthers, currentMovements);
   };
 
   const handleAdminAuth = (e: React.FormEvent) => {
@@ -248,6 +273,11 @@ const App: React.FC = () => {
               <h3 className="text-xl font-bold text-gray-800">Solicitação</h3>
               <ArrowRight className="mt-2 text-orange-600 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
             </button>
+            <button onClick={() => setView('OtherRequest')} className="group p-8 bg-white rounded-3xl shadow-xl hover:shadow-2xl hover:-translate-y-1 transition-all border-2 border-transparent hover:border-purple-100 flex flex-col items-center text-center gap-4">
+              <div className="p-5 rounded-2xl bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white transition-colors"><Database size={48} /></div>
+              <h3 className="text-xl font-bold text-gray-800">Outros</h3>
+              <ArrowRight className="mt-2 text-purple-600 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
+            </button>
           </div>
         </div>
       )}
@@ -276,6 +306,7 @@ const App: React.FC = () => {
             <AdminPanel 
               materials={materials} 
               requests={requests} 
+              others={others}
               movements={movements}
               onUpdateStock={handleUpdateStock}
               onUpdateRequestStatus={handleUpdateRequestStatus}
@@ -288,6 +319,14 @@ const App: React.FC = () => {
         <RequestForm 
           materials={materials.map(m => ({ ...m, availableStock: m.stock }))} 
           onSubmit={handleAddRequest} 
+        />
+      )}
+
+      {view === 'OtherRequest' && (
+        <RequestForm 
+          materials={materials.map(m => ({ ...m, availableStock: m.stock }))} 
+          onSubmit={(dest, items) => handleAddRequest(dest, items, true)}
+          mode="others"
         />
       )}
     </Layout>

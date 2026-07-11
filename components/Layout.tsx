@@ -3,10 +3,12 @@ import React from 'react';
 import { Truck, Home as HomeIcon, Settings, ClipboardList } from 'lucide-react';
 import { ENERGISA_COLORS } from '../constants';
 
+import { View } from '../types';
+
 interface LayoutProps {
   children: React.ReactNode;
   currentView: string;
-  onNavigate: (view: 'Home' | 'Admin' | 'Request') => void;
+  onNavigate: (view: View) => void;
 }
 
 const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate }) => {
