@@ -49,13 +49,15 @@ export const fetchRemoteData = async (): Promise<{
     if (data.materials && Array.isArray(data.materials)) {
       const materialsMap = new Map<string, Material>();
       data.materials.forEach((m: any) => {
-        const codeStr = String(m.code || '').trim();
+        const codeStr = String(m.code || m.Code || m.codeStr || m.Codigo || m.codigo || m.id || m.ID || '').trim();
         if (!codeStr || codeStr === 'undefined' || codeStr === 'null') return;
+        const nameStr = String(m.name || m.Name || m.nome || m.Nome || m.descricao || m.Descricao || 'Sem Descrição').trim();
+        const stockVal = Math.max(0, Number(m.stock ?? m.Stock ?? m.estoque ?? m.Estoque) || 0);
         materialsMap.set(codeStr, {
           id: codeStr,
           code: codeStr,
-          name: String(m.name || 'Sem Descrição').trim(),
-          stock: Math.max(0, Number(m.stock) || 0)
+          name: nameStr,
+          stock: stockVal
         });
       });
       result.materials = Array.from(materialsMap.values());
@@ -66,21 +68,32 @@ export const fetchRemoteData = async (): Promise<{
 
     // 2. Solicitações (Viaturas)
     if (data.requests && Array.isArray(data.requests)) {
-      result.requests = data.requests.map((r: any) => {
+      const seenReqIds = new Set<string>();
+      result.requests = data.requests.map((r: any, idx: number) => {
         let items: RequestedItem[] = [];
+        const detailsVal = r.details ?? r.Details ?? r.detalhes ?? r.Detalhes;
         try {
-          if (r.details) {
-            const detailsRaw = typeof r.details === 'string' ? JSON.parse(r.details) : r.details;
+          if (detailsVal) {
+            const detailsRaw = typeof detailsVal === 'string' ? JSON.parse(detailsVal) : detailsVal;
             items = Array.isArray(detailsRaw) ? detailsRaw : [];
           }
         } catch (e) {
-          console.warn('Erro ao processar itens:', r.id);
+          console.warn('Erro ao processar itens:', r.id || r.ID);
         }
+        let rawId = String(r.id || r.ID || r.Id || '').trim();
+        if (!rawId || seenReqIds.has(rawId)) {
+          rawId = `PED-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+        }
+        seenReqIds.add(rawId);
+        const vtrVal = String(r.vtr || r.VTR || r.destination || r.Destination || 'S/V').trim();
+        const timeVal = r.timestamp || r.Timestamp || r.data || r.Data || r.date || r.Date || new Date().toISOString();
+        const statusVal = (r.status || r.Status || 'Pendente') as any;
+
         return {
-          id: String(r.id || `PED-${Date.now()}`),
-          vtr: String(r.vtr || 'S/V'),
-          timestamp: r.timestamp || new Date().toISOString(),
-          status: (r.status || 'Pendente') as any,
+          id: rawId,
+          vtr: vtrVal,
+          timestamp: timeVal,
+          status: statusVal,
           items: items
         };
       }).filter((r: any) => r.items.length > 0);
@@ -89,21 +102,32 @@ export const fetchRemoteData = async (): Promise<{
 
     // 3. Outros (Pessoas, Departamentos, Empresas)
     if (data.others && Array.isArray(data.others)) {
-      result.others = data.others.map((r: any) => {
+      const seenOtherIds = new Set<string>();
+      result.others = data.others.map((r: any, idx: number) => {
         let items: RequestedItem[] = [];
+        const detailsVal = r.details ?? r.Details ?? r.detalhes ?? r.Detalhes;
         try {
-          if (r.details) {
-            const detailsRaw = typeof r.details === 'string' ? JSON.parse(r.details) : r.details;
+          if (detailsVal) {
+            const detailsRaw = typeof detailsVal === 'string' ? JSON.parse(detailsVal) : detailsVal;
             items = Array.isArray(detailsRaw) ? detailsRaw : [];
           }
         } catch (e) {
-          console.warn('Erro ao processar itens outros:', r.id);
+          console.warn('Erro ao processar itens outros:', r.id || r.ID);
         }
+        let rawId = String(r.id || r.ID || r.Id || '').trim();
+        if (!rawId || seenOtherIds.has(rawId)) {
+          rawId = `OUT-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+        }
+        seenOtherIds.add(rawId);
+        const destVal = String(r.destination || r.Destination || r.destino || r.Destino || r.vtr || r.VTR || 'S/D').trim();
+        const timeVal = r.timestamp || r.Timestamp || r.data || r.Data || r.date || r.Date || new Date().toISOString();
+        const statusVal = (r.status || r.Status || 'Pendente') as any;
+
         return {
-          id: String(r.id || `OUT-${Date.now()}`),
-          vtr: String(r.destination || r.vtr || 'S/D'),
-          timestamp: r.timestamp || new Date().toISOString(),
-          status: (r.status || 'Pendente') as any,
+          id: rawId,
+          vtr: destVal,
+          timestamp: timeVal,
+          status: statusVal,
           items: items
         };
       }).filter((r: any) => r.items.length > 0);
@@ -112,14 +136,28 @@ export const fetchRemoteData = async (): Promise<{
 
     // 4. Movimentações (Histórico)
     if (data.movements && Array.isArray(data.movements)) {
-      result.movements = data.movements.map((m: any) => ({
-        id: String(m.id),
-        materialId: String(m.materialId),
-        type: m.type as 'Entrada' | 'Saída',
-        quantity: Number(m.quantity),
-        timestamp: m.timestamp,
-        reason: String(m.reason || '')
-      }));
+      const seenMovIds = new Set<string>();
+      result.movements = data.movements.map((m: any, idx: number) => {
+        let rawId = String(m.id || m.ID || m.Id || '').trim();
+        if (!rawId || seenMovIds.has(rawId)) {
+          rawId = `MOV-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+        }
+        seenMovIds.add(rawId);
+        const matIdVal = String(m.materialId ?? m.MaterialID ?? m.material_id ?? m.MaterialId ?? '').trim();
+        const typeVal = (m.type || m.Type || m.tipo || m.Tipo || 'Saída') as 'Entrada' | 'Saída';
+        const qtyVal = Number(m.quantity ?? m.Quantity ?? m.quantidade ?? m.Quantidade) || 0;
+        const timeVal = m.timestamp || m.Timestamp || m.data || m.Data || new Date().toISOString();
+        const reasonVal = String(m.reason || m.Reason || m.motivo || m.Motivo || '');
+
+        return {
+          id: rawId,
+          materialId: matIdVal,
+          type: typeVal,
+          quantity: qtyVal,
+          timestamp: timeVal,
+          reason: reasonVal
+        };
+      });
       localStorage.setItem(STORAGE_KEYS.MOVEMENTS, JSON.stringify(result.movements));
     }
 

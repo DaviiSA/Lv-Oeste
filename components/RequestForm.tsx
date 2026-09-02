@@ -132,9 +132,9 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit, mode = '
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 text-center">
             <h2 className="text-xl font-bold mb-6 text-gray-800">Selecione sua VTR</h2>
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-              {VTRS.map(vtr => (
+              {VTRS.map((vtr, idx) => (
                 <button
-                  key={vtr}
+                  key={`${vtr}-${idx}`}
                   onClick={() => { setSelectedVtr(vtr); setStep(2); }}
                   className={`py-3 rounded-xl border-2 font-bold transition-all ${
                     selectedVtr === vtr 
@@ -180,8 +180,8 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit, mode = '
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {availableMaterials.map(mat => (
-                    <div key={mat.id} className="flex items-center justify-between p-3 rounded-xl hover:bg-gray-50 border border-transparent hover:border-gray-200 transition-all">
+                  {availableMaterials.map((mat, idx) => (
+                    <div key={mat.id ? `${mat.id}-${idx}` : `mat-${idx}`} className="flex items-center justify-between p-3 rounded-xl hover:bg-gray-50 border border-transparent hover:border-gray-200 transition-all">
                       <div className="flex-1 mr-4">
                         <p className="text-sm font-bold text-gray-800 line-clamp-1">{mat.name}</p>
                         <p className="text-[10px] text-gray-400 font-mono uppercase">
@@ -230,10 +230,10 @@ const RequestForm: React.FC<RequestFormProps> = ({ materials, onSubmit, mode = '
             </div>
             
             <div className="space-y-4 mb-8">
-              {cart.map(item => {
+              {cart.map((item, idx) => {
                 const material = materials.find(m => m.id === item.materialId);
                 return (
-                  <div key={item.materialId} className="flex items-center justify-between bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
+                  <div key={item.materialId ? `${item.materialId}-${idx}` : `cart-${idx}`} className="flex items-center justify-between bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
                     <div className="flex-1 mr-4">
                       <p className="text-sm font-bold text-gray-800">{material?.name}</p>
                       <p className="text-[10px] text-gray-400 font-mono">Saldo Livre: {material?.availableStock}</p>

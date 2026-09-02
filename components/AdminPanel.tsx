@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { Material, MaterialRequest, StockMovement } from '../types';
-import { Search, Plus, Minus, CheckCircle, XCircle, Download, Database, ClipboardList, Loader2, History, ArrowUpRight, ArrowDownLeft, AlertCircle, BarChart2 } from 'lucide-react';
+import { Search, Plus, Minus, CheckCircle, XCircle, Download, Database, ClipboardList, Loader2, History, ArrowUpRight, ArrowDownLeft, AlertCircle, BarChart2, Clock, Filter } from 'lucide-react';
 import { exportToExcel, syncToGoogleSheets } from '../services/dataService';
 import StatsChart from './StatsChart';
 
@@ -17,6 +17,7 @@ interface AdminPanelProps {
 const AdminPanel: React.FC<AdminPanelProps> = ({ materials, requests, others, movements, onUpdateStock, onUpdateRequestStatus }) => {
   const [activeTab, setActiveTab] = useState<'stock' | 'requests' | 'history' | 'dashboard'>('dashboard');
   const [requestSubTab, setRequestSubTab] = useState<'vtr' | 'others'>('vtr');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'Pendente' | 'Atendido' | 'Cancelado'>('todos');
   const [searchTerm, setSearchTerm] = useState('');
   const [isBusy, setIsBusy] = useState(false);
 
@@ -26,6 +27,28 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ materials, requests, others, mo
   ), [materials, searchTerm]);
 
   const currentRequests = requestSubTab === 'vtr' ? requests : others;
+
+  const pendingCount = useMemo(() => currentRequests.filter(r => r.status === 'Pendente').length, [currentRequests]);
+  const attendedCount = useMemo(() => currentRequests.filter(r => r.status === 'Atendido').length, [currentRequests]);
+  const cancelledCount = useMemo(() => currentRequests.filter(r => r.status === 'Cancelado').length, [currentRequests]);
+
+  const filteredRequests = useMemo(() => {
+    let list = currentRequests;
+    if (statusFilter !== 'todos') {
+      list = list.filter(r => r.status === statusFilter);
+    }
+    if (!searchTerm) return list;
+    const term = searchTerm.toLowerCase();
+    return list.filter(r => {
+      const vtrMatch = r.vtr.toLowerCase().includes(term);
+      const idMatch = r.id.toLowerCase().includes(term);
+      const itemMatch = r.items.some(i => {
+        const mat = materials.find(m => m.id === i.materialId);
+        return mat?.name.toLowerCase().includes(term) || mat?.code.includes(term);
+      });
+      return vtrMatch || idMatch || itemMatch;
+    });
+  }, [currentRequests, statusFilter, searchTerm, materials]);
 
   const filteredMovements = useMemo(() => {
     const sorted = [...movements].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
@@ -100,21 +123,84 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ materials, requests, others, mo
         </div>
       </div>
 
-      {/* Request Sub-Tab Selector */}
+      {/* Request Sub-Tab & Status Filters */}
       {activeTab === 'requests' && (
-        <div className="flex p-1 bg-white border border-gray-100 rounded-xl w-fit">
-          <button 
-            onClick={() => setRequestSubTab('vtr')} 
-            className={`px-6 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${requestSubTab === 'vtr' ? 'bg-orange-600 text-white shadow-lg' : 'text-gray-400 hover:text-gray-600'}`}
-          >
-            Viaturas ({requests.length})
-          </button>
-          <button 
-            onClick={() => setRequestSubTab('others')} 
-            className={`px-6 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${requestSubTab === 'others' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-400 hover:text-gray-600'}`}
-          >
-            Outros ({others.length})
-          </button>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-gray-100 shadow-sm">
+          {/* Sub-tab Viaturas / Outros */}
+          <div className="flex p-1 bg-gray-100/80 rounded-xl gap-1 w-full md:w-auto">
+            <button 
+              onClick={() => setRequestSubTab('vtr')} 
+              className={`flex-1 md:flex-none px-5 py-2 rounded-lg text-xs font-bold uppercase transition-all whitespace-nowrap ${requestSubTab === 'vtr' ? 'bg-orange-600 text-white shadow-md' : 'text-gray-500 hover:text-gray-800'}`}
+            >
+              Viaturas ({requests.length})
+            </button>
+            <button 
+              onClick={() => setRequestSubTab('others')} 
+              className={`flex-1 md:flex-none px-5 py-2 rounded-lg text-xs font-bold uppercase transition-all whitespace-nowrap ${requestSubTab === 'others' ? 'bg-purple-600 text-white shadow-md' : 'text-gray-500 hover:text-gray-800'}`}
+            >
+              Outros ({others.length})
+            </button>
+          </div>
+
+          {/* Status Filter Badges */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              onClick={() => setStatusFilter('todos')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                statusFilter === 'todos' 
+                  ? 'bg-gray-800 text-white shadow-sm' 
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              <span>Todos</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-white/20 font-mono">{currentRequests.length}</span>
+            </button>
+
+            <button
+              onClick={() => setStatusFilter('Pendente')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
+                statusFilter === 'Pendente'
+                  ? 'bg-amber-500 text-white border-amber-600 shadow-sm'
+                  : 'bg-amber-50 text-amber-700 border-amber-200/80 hover:bg-amber-100'
+              }`}
+            >
+              <Clock size={13} />
+              <span>Pendente</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${statusFilter === 'Pendente' ? 'bg-white/20' : 'bg-amber-200/60 text-amber-900'}`}>
+                {pendingCount}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setStatusFilter('Atendido')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
+                statusFilter === 'Atendido'
+                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200/80 hover:bg-emerald-100'
+              }`}
+            >
+              <CheckCircle size={13} />
+              <span>Atendido</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${statusFilter === 'Atendido' ? 'bg-white/20' : 'bg-emerald-200/60 text-emerald-900'}`}>
+                {attendedCount}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setStatusFilter('Cancelado')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
+                statusFilter === 'Cancelado'
+                  ? 'bg-rose-600 text-white border-rose-700 shadow-sm'
+                  : 'bg-rose-50 text-rose-700 border-rose-200/80 hover:bg-rose-100'
+              }`}
+            >
+              <XCircle size={13} />
+              <span>Cancelado</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${statusFilter === 'Cancelado' ? 'bg-white/20' : 'bg-rose-200/60 text-rose-900'}`}>
+                {cancelledCount}
+              </span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -165,8 +251,8 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ materials, requests, others, mo
                 <tr><th className="px-6 py-4">Cód</th><th className="px-6 py-4">Material</th><th className="px-6 py-4">Saldo</th><th className="px-6 py-4 text-center">Gestão</th></tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {filteredMaterials.map(item => (
-                  <tr key={item.id} className="hover:bg-blue-50/20 transition-colors">
+                {filteredMaterials.map((item, idx) => (
+                  <tr key={item.id ? `${item.id}-${idx}` : `mat-${idx}`} className="hover:bg-blue-50/20 transition-colors">
                     <td className="px-6 py-4 font-mono text-[10px] text-gray-400">{item.code}</td>
                     <td className="px-6 py-4 font-semibold text-gray-800">{item.name}</td>
                     <td className="px-6 py-4"><span className={`inline-flex items-center justify-center min-w-[32px] px-2 py-1 rounded-full text-[10px] font-black ${item.stock > 0 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{item.stock}</span></td>
@@ -203,17 +289,19 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ materials, requests, others, mo
       {/* Requests Tab */}
       {activeTab === 'requests' && (
         <div className="space-y-4">
-          {currentRequests.length === 0 ? (
+          {filteredRequests.length === 0 ? (
             <div className="bg-white p-16 text-center rounded-2xl border-2 border-dashed border-gray-200">
               <ClipboardList className="mx-auto text-gray-200 mb-4" size={56} />
-              <p className="text-gray-400 font-black uppercase text-xs tracking-widest">Nenhum pedido registrado</p>
+              <p className="text-gray-400 font-black uppercase text-xs tracking-widest">
+                {currentRequests.length === 0 ? "Nenhum pedido registrado" : "Nenhum pedido encontrado para o filtro selecionado"}
+              </p>
             </div>
           ) : (
-            currentRequests.slice().reverse().map(req => (
-              <div key={req.id} className={`bg-white p-6 rounded-2xl shadow-sm border-2 transition-all animate-in slide-in-from-bottom-2 ${req.status === 'Pendente' ? (requestSubTab === 'vtr' ? 'border-orange-100 bg-orange-50/10' : 'border-purple-100 bg-purple-50/10') : 'border-gray-100'}`}>
+            filteredRequests.slice().reverse().map((req, idx) => (
+              <div key={req.id ? `${req.id}-${idx}` : `req-${idx}`} className={`bg-white p-6 rounded-2xl shadow-sm border-2 transition-all animate-in slide-in-from-bottom-2 ${req.status === 'Pendente' ? (requestSubTab === 'vtr' ? 'border-orange-100 bg-orange-50/10' : 'border-purple-100 bg-purple-50/10') : 'border-gray-100'}`}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
                   <div className="flex items-start gap-4">
-                    <div className={`${req.status === 'Pendente' ? (requestSubTab === 'vtr' ? 'bg-orange-600 shadow-orange-100' : 'bg-purple-600 shadow-purple-100') : req.status === 'Atendido' ? 'bg-green-600 shadow-green-100' : 'bg-gray-400'} text-white p-3 rounded-2xl shadow-lg transition-colors`}><ClipboardList size={20} /></div>
+                    <div className={`${req.status === 'Pendente' ? (requestSubTab === 'vtr' ? 'bg-orange-600 shadow-orange-100' : 'bg-purple-600 shadow-purple-100') : req.status === 'Atendido' ? 'bg-emerald-600 shadow-emerald-100' : 'bg-rose-500 shadow-rose-100'} text-white p-3 rounded-2xl shadow-lg transition-colors`}><ClipboardList size={20} /></div>
                     <div>
                       <div className="flex items-center gap-2 mb-1">
                         <span className={`text-[10px] font-black ${requestSubTab === 'vtr' ? 'text-orange-600 bg-orange-50' : 'text-purple-600 bg-purple-50'} px-2.5 py-1 rounded uppercase truncate max-w-[150px]`}>{requestSubTab === 'vtr' ? 'VTR ' + req.vtr : req.vtr}</span>
@@ -223,24 +311,44 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ materials, requests, others, mo
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${
-                      req.status === 'Atendido' ? 'bg-green-100 text-green-700' : 
-                      req.status === 'Cancelado' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700 shadow-inner'
-                    }`}>{req.status}</span>
+                    {/* Badge de Status Colorida e Destacada */}
+                    {req.status === 'Pendente' && (
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200/80 shadow-xs">
+                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        <Clock size={13} className="text-amber-600" />
+                        Pendente
+                      </span>
+                    )}
+
+                    {req.status === 'Atendido' && (
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200/80 shadow-xs">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        <CheckCircle size={13} className="text-emerald-600" />
+                        Atendido
+                      </span>
+                    )}
+
+                    {req.status === 'Cancelado' && (
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200/80 shadow-xs">
+                        <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                        <XCircle size={13} className="text-rose-600" />
+                        Cancelado
+                      </span>
+                    )}
                     
                     {req.status === 'Pendente' && (
                       <div className="flex gap-2">
                         <button 
                           title="Confirmar Atendimento"
                           onClick={() => onUpdateRequestStatus(req.id, 'Atendido', requestSubTab === 'others')} 
-                          className="flex items-center gap-1.5 px-3 py-2 bg-green-500 text-white rounded-xl shadow-lg shadow-green-100 hover:bg-green-600 transition-all active:scale-95 text-[10px] font-bold uppercase"
+                          className="flex items-center gap-1.5 px-3 py-2 bg-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-100 hover:bg-emerald-600 transition-all active:scale-95 text-[10px] font-bold uppercase"
                         >
                           <CheckCircle size={14} /> Atender
                         </button>
                         <button 
                           title="Cancelar e Devolver Saldo"
                           onClick={() => onUpdateRequestStatus(req.id, 'Cancelado', requestSubTab === 'others')} 
-                          className="flex items-center gap-1.5 px-3 py-2 bg-red-500 text-white rounded-xl shadow-lg shadow-red-100 hover:bg-red-600 transition-all active:scale-95 text-[10px] font-bold uppercase"
+                          className="flex items-center gap-1.5 px-3 py-2 bg-rose-500 text-white rounded-xl shadow-lg shadow-rose-100 hover:bg-rose-600 transition-all active:scale-95 text-[10px] font-bold uppercase"
                         >
                           <XCircle size={14} /> Cancelar
                         </button>
@@ -310,10 +418,10 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ materials, requests, others, mo
                     <td colSpan={5} className="px-6 py-12 text-center text-gray-400 italic">Nenhum histórico encontrado.</td>
                   </tr>
                 ) : (
-                  filteredMovements.map(mov => {
+                  filteredMovements.map((mov, idx) => {
                     const mat = materials.find(m => m.id === mov.materialId);
                     return (
-                      <tr key={mov.id} className="hover:bg-gray-50 transition-colors">
+                      <tr key={mov.id ? `${mov.id}-${idx}` : `mov-${idx}`} className="hover:bg-gray-50 transition-colors">
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="text-[10px] font-bold text-gray-800">{new Date(mov.timestamp).toLocaleDateString()}</div>
                           <div className="text-[9px] text-gray-400 font-mono">{new Date(mov.timestamp).toLocaleTimeString()}</div>
