@@ -207,7 +207,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ materials, requests, others, mo
       {/* Dashboard Tab */}
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
-          <StatsChart materials={materials} requests={requests} others={others} />
+          <StatsChart materials={materials} requests={requests} others={others} movements={movements} />
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
